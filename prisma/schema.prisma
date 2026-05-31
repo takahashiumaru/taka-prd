@@ -1,0 +1,146 @@
+// Prisma schema — Taka PRD
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- NextAuth ----------
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?   // bcrypt hash untuk login email+password
+  plan          String    @default("free") // free | premium | premium_plus
+  createdAt     DateTime  @default(now())
+
+  accounts  Account[]
+  sessions  Session[]
+  projects  Project[]
+  prds      Prd[]
+  conversations Conversation[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ---------- PRD domain ----------
+model Project {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  description String   @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prds Prd[]
+
+  @@index([userId])
+}
+
+model Prd {
+  id          String   @id @default(cuid())
+  userId      String
+  projectId   String?
+  conversationId String? @unique
+  title       String
+  idea        String   @db.Text   // raw user input/idea
+  clarify     Json?               // clarifying Q&A
+  // generated content blocks
+  overview      String? @db.LongText
+  goals         Json?
+  userStories   Json?
+  features      Json?
+  techStack     Json?
+  flowMermaid   String? @db.LongText  // user flow / flowchart (mermaid)
+  erdMermaid    String? @db.LongText  // ERD (mermaid)
+  tables        Json?                 // backend table schemas
+  sqlDdl        String? @db.LongText  // ready-to-run SQL DDL
+  apiEndpoints  Json?
+  architecture  String? @db.LongText
+  workflow      Json?                 // 7-phase dev workflow
+  roadmap       Json?
+  risks         Json?
+  fullMarkdown  String? @db.LongText  // assembled full doc
+  reasoning     String? @db.LongText  // AI reasoning trace
+  model         String?
+  status        String  @default("draft") // draft | generating | done | error
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([projectId])
+}
+
+// ---------- Chat / conversation ----------
+model Conversation {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String   @default("PRD Baru")
+  status    String   @default("chatting") // chatting | ready | generated
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+  prd      Prd?
+
+  @@index([userId])
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  role           String   // user | assistant
+  content        String   @db.Text
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+}
